@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SoundCloud Desktop</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#080808;color:#fafafa;font:16px system-ui}
+main{max-width:420px;padding:32px;text-align:center}
+.brand{display:block;width:min(144px,45vw);height:auto;margin:0 auto 20px}
+button{background:#ff5500;color:#121212;border:0;border-radius:24px;padding:12px 24px;font:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid #fafafa;outline-offset:3px}
+p{color:#bbb}
+</style>
+</head>
+<body>
+<main class="intro">
+  <img class="brand" src="cloud-fill.svg" alt="">
+  <p id="status" role="status" hidden></p>
+  <button id="retry" hidden>Повторить</button>
+</main>
+<script>
+const statusText = document.getElementById('status');
+const retry = document.getElementById('retry');
+const intro = document.querySelector('main');
+async function connect() {
+  retry.hidden = true;
+  statusText.hidden = true;
+  try { await window.__TAURI__.core.invoke('connect'); }
+  catch (error) { statusText.textContent = String(error); statusText.hidden = false; retry.hidden = false; }
+}
+retry.addEventListener('click', connect);
+window.addEventListener('DOMContentLoaded', () => {
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reducedMotion) { connect(); return; }
+  window.setTimeout(() => { intro.classList.remove('intro'); connect(); }, 1400);
+});
+</script>
+</body>
+</html>
