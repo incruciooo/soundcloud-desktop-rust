@@ -28,6 +28,7 @@
 <img width="1401" height="884" alt="image" src="https://github.com/user-attachments/assets/31c0c87d-07ae-4b34-a653-76fb8674e9ca" />
 
 Активность передаётся автоматически во время воспроизведения. Вводить ID и связывать аккаунты не нужно. Для работы нужен запущенный настольный Discord с включённым отображением активности. Чтобы музыка отображалась в профиле Discord, включите в «Конфиденциальности активности» настройку «Публиковать активность».
+<img width="289" height="125" alt="image" src="https://github.com/user-attachments/assets/8d818a85-54b9-4ca9-8a4e-2582579a85ea" />
 
 
 Прототип использует [Windows SMTC](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssessionmanager) и данные собственного плеера WebView2. Передаются название, исполнитель, доступная обложка и временные метки. При наличии ссылки на трек добавляется кнопка «Открыть трек». Discord показывает пользовательские кнопки другим пользователям. Вид карточки зависит от клиента Discord.
