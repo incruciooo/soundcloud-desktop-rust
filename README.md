@@ -1,4 +1,5 @@
 # SoundCloud Desktop
+<img width="1296" height="917" alt="{AA0DA99A-87E6-4027-B989-C6961BF20101}" src="https://github.com/user-attachments/assets/59a2dc42-f1ea-4436-a718-b9c23bfb4bd8" />
 
 Неофициальная оболочка сайта SoundCloud для Windows x64 на Rust и Tauri. Проект не связан с SoundCloud и не одобрен им.
 
