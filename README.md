@@ -5,7 +5,7 @@
 
 ## Установка
 
-1. Откройте [последний релиз](https://github.com/incruciooo/soundcloud-desktop-windows/releases/latest).
+1. Откройте [последний релиз](https://github.com/incruciooo/soundcloud-desktop-rust/releases/latest).
 2. Скачайте установщик Windows x64 из Assets и запустите его.
 3. Откройте SoundCloud Desktop через меню «Пуск».
 
