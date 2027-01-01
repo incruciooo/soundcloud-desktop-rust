@@ -55,7 +55,7 @@ cargo tauri build --bundles nsis
 Установщик появится в `src-tauri/target/release/bundle/nsis`. Windows build в GitHub Actions запускает тесты и сохраняет установщик как артефакт.
 
 ## Работа приложения в РФ
-Если приложение запускается в РФ и SoundCloud не открывается, в zapret для Discord переключите IPSet Filter с **none** на **any**.
+Если приложение не запускается в РФ и SoundCloud не открывается, в zapret для Discord переключите IPSet Filter с **none** на **any**.
 
 ## Дисклеймер
 
