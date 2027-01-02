@@ -1,7 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod presence;
+#[cfg(windows)]
+mod taskbar;
 mod window_chrome;
+mod window_state;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tauri::{
@@ -327,7 +330,76 @@ fn media_script(action: &str) -> Option<&'static str> {
         "play" => Some("document.querySelector('button.playControl')?.click()"),
         "next" => Some("document.querySelector('button.skipControl__next')?.click()"),
         "previous" => Some("document.querySelector('button.skipControl__previous')?.click()"),
+        "like" => Some(
+            r#"document.querySelector('.playbackSoundBadge .sc-button-like, .playbackSoundBadge button[class*="like" i], .playbackSoundBadge a[class*="like" i], .playbackSoundBadge [role="button"][class*="like" i], button.playbackSoundBadge__like, a.playbackSoundBadge__like')?.click()"#,
+        ),
+        "volume_up" => Some(volume_script(0.1)),
+        "volume_down" => Some(volume_script(-0.1)),
         _ => None,
+    }
+}
+
+fn volume_script(delta: f32) -> &'static str {
+    if delta > 0.0 {
+        r#"(() => {
+  const wrap = document.querySelector('.volume__sliderWrapper');
+  const track = document.querySelector('.volume__sliderBackground');
+  if (!wrap || !track) return;
+  const rect = track.getBoundingClientRect();
+  if (rect.height <= 0) return;
+  let volume = null;
+  let muted = false;
+  try {
+    const settings = JSON.parse(localStorage.getItem('V2::local::settings') || '{}');
+    if (Number.isFinite(settings.volume)) volume = settings.volume;
+    muted = settings.muted === true;
+  } catch (_) {}
+  if (volume === null) {
+    const aria = parseFloat(wrap.getAttribute('aria-valuenow') || '');
+    volume = Number.isFinite(aria) ? aria : 1;
+  }
+  const effective = muted ? 0 : volume;
+  const target = Math.min(1, Math.max(0, Math.round((effective + 0.1) * 10) / 10));
+  const x = rect.left + rect.width / 2;
+  let y;
+  if (target <= 0) y = rect.bottom + 6;
+  else if (target >= 1) y = rect.top - 6;
+  else y = rect.top + rect.height * (1.04 - target);
+  const options = { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1, view: window };
+  wrap.dispatchEvent(new MouseEvent('mousedown', options));
+  document.dispatchEvent(new MouseEvent('mousemove', Object.assign({}, options, { buttons: 1 })));
+  document.dispatchEvent(new MouseEvent('mouseup', Object.assign({}, options, { buttons: 0 })));
+})()"#
+    } else {
+        r#"(() => {
+  const wrap = document.querySelector('.volume__sliderWrapper');
+  const track = document.querySelector('.volume__sliderBackground');
+  if (!wrap || !track) return;
+  const rect = track.getBoundingClientRect();
+  if (rect.height <= 0) return;
+  let volume = null;
+  let muted = false;
+  try {
+    const settings = JSON.parse(localStorage.getItem('V2::local::settings') || '{}');
+    if (Number.isFinite(settings.volume)) volume = settings.volume;
+    muted = settings.muted === true;
+  } catch (_) {}
+  if (volume === null) {
+    const aria = parseFloat(wrap.getAttribute('aria-valuenow') || '');
+    volume = Number.isFinite(aria) ? aria : 1;
+  }
+  const effective = muted ? 0 : volume;
+  const target = Math.min(1, Math.max(0, Math.round((effective - 0.1) * 10) / 10));
+  const x = rect.left + rect.width / 2;
+  let y;
+  if (target <= 0) y = rect.bottom + 6;
+  else if (target >= 1) y = rect.top - 6;
+  else y = rect.top + rect.height * (1.04 - target);
+  const options = { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1, view: window };
+  wrap.dispatchEvent(new MouseEvent('mousedown', options));
+  document.dispatchEvent(new MouseEvent('mousemove', Object.assign({}, options, { buttons: 1 })));
+  document.dispatchEvent(new MouseEvent('mouseup', Object.assign({}, options, { buttons: 0 })));
+})()"#
     }
 }
 
@@ -436,11 +508,20 @@ fn main() {
                     })
                     .build()?;
 
+            let tracker = window_state::Tracker::new(app.handle().clone());
+            if let Some(state) = window_state::restore(&main_window, app.handle()) {
+                tracker.seed(state);
+            }
+            tracker.record(&main_window);
+
             let app_icon = tauri::image::Image::from_bytes(include_bytes!("../icons/icon.png"))?;
             main_window.set_icon(app_icon.clone())?;
 
             #[cfg(windows)]
-            window_chrome::attach(&main_window);
+            {
+                window_chrome::attach(&main_window);
+                taskbar::attach(&main_window);
+            }
 
             let show = MenuItem::with_id(app, "show", "Открыть SoundCloud", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Выход", true, None::<&str>)?;
@@ -453,6 +534,7 @@ fn main() {
                 None::<&str>,
             )?;
             let autostart_toggle = autostart.clone();
+            let quit_tracker = tracker.clone();
             let menu = Menu::with_items(app, &[&show, &autostart, &quit])?;
             let mut tray = TrayIconBuilder::new()
                 .menu(&menu)
@@ -469,6 +551,9 @@ fn main() {
                         let _ = autostart_toggle.set_checked(manager.is_enabled().unwrap_or(false));
                     }
                     "quit" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            quit_tracker.flush(&window);
+                        }
                         QUITTING.store(true, Ordering::Relaxed);
                         app.exit(0);
                     }
@@ -490,10 +575,12 @@ fn main() {
             let _tray = tray.build(app)?;
 
             let window = main_window.clone();
+            let event_tracker = tracker.clone();
             main_window.on_window_event(move |event| match event {
                 tauri::WindowEvent::CloseRequested { api, .. }
                     if !QUITTING.load(Ordering::Relaxed) =>
                 {
+                    event_tracker.record(&window);
                     api.prevent_close();
                     let _ = window.hide();
                     #[cfg(windows)]
@@ -509,6 +596,12 @@ fn main() {
                     let hidden = !window.is_visible().unwrap_or(true);
                     set_memory_saving(&window, minimized || hidden);
                     set_webview_visible(&window, !(minimized || hidden));
+                    event_tracker.record(&window);
+                }
+                tauri::WindowEvent::Moved(_) => event_tracker.record(&window),
+                #[cfg(not(windows))]
+                tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(_) => {
+                    event_tracker.record(&window);
                 }
                 _ => (),
             });
@@ -518,6 +611,11 @@ fn main() {
                 ("MediaPlayPause", "play"),
                 ("MediaTrackNext", "next"),
                 ("MediaTrackPrevious", "previous"),
+                ("Ctrl+Alt+Space", "play"),
+                ("Ctrl+Alt+ArrowLeft", "previous"),
+                ("Ctrl+Alt+ArrowRight", "next"),
+                ("Ctrl+Alt+ArrowUp", "volume_up"),
+                ("Ctrl+Alt+ArrowDown", "volume_down"),
             ] {
                 let _ = app
                     .global_shortcut()
@@ -691,7 +789,7 @@ mod tests {
 
     #[test]
     fn media_actions_have_controls() {
-        for action in ["play", "next", "previous"] {
+        for action in ["play", "next", "previous", "like", "volume_up", "volume_down"] {
             assert!(media_script(action).is_some());
         }
         assert!(media_script("unknown").is_none());
