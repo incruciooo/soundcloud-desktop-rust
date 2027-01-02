@@ -21,7 +21,15 @@ static QUITTING: AtomicBool = AtomicBool::new(false);
 static WEBVIEW_VISIBLE: AtomicBool = AtomicBool::new(true);
 const SOUNDCLOUD: &str = "https://soundcloud.com";
 const SOUNDCLOUD_DOMAINS: &[&str] = &["soundcloud.com", "snd.sc"];
-const AUTH_PROVIDER_DOMAINS: &[&str] = &["google.com", "apple.com", "facebook.com"];
+// Google OAuth may pass through accounts.youtube.com (SetSID) and its regional
+// continuation accounts.google.ru before returning to accounts.google.com.
+const AUTH_PROVIDER_DOMAINS: &[&str] = &[
+    "google.com",
+    "google.ru",
+    "accounts.youtube.com",
+    "apple.com",
+    "facebook.com",
+];
 const AUTH_PATHS: &[&str] = &["/signin", "/signup", "/auth", "/connect"];
 const PURCHASE_HOST: &str = "checkout.soundcloud.com";
 const PURCHASE_PATHS: &[&str] = &[
@@ -733,6 +741,8 @@ mod tests {
             "https://secure.soundcloud.com/web-auth-callback-google?provider_params=x",
             "https://accounts.google.com/o/oauth2/auth",
             "https://myaccount.google.com/",
+            "https://accounts.youtube.com/accounts/SetSID?ssdc=1&continue=https%3A%2F%2Faccounts.google.com%2Fsignin%2Foauth%2Fv3%2Fconsent",
+            "https://accounts.google.ru/accounts/SetSID",
             "https://appleid.apple.com/auth/authorize",
             "https://m.facebook.com/login",
         ] {
@@ -747,6 +757,10 @@ mod tests {
             "https://checkout.soundcloud.com/go",
             "https://soundcloud.com.evil.example/signin",
             "https://accounts.google.com.evil.example/",
+            "https://accounts.youtube.com.evil.example/accounts/SetSID",
+            "https://accounts.google.ru.evil.example/accounts/SetSID",
+            "https://youtube.com/accounts/SetSID",
+            "https://www.youtube.com/",
             "https://evil.example/signin",
             "http://soundcloud.com/signin",
             "javascript:alert(1)",
@@ -764,6 +778,12 @@ mod tests {
         ));
         assert!(is_allowed_popup_target(
             &Url::parse("https://accounts.google.com/o/oauth2/auth").unwrap()
+        ));
+        assert!(is_allowed_popup_target(
+            &Url::parse("https://accounts.youtube.com/accounts/SetSID").unwrap()
+        ));
+        assert!(is_allowed_popup_target(
+            &Url::parse("https://accounts.google.ru/accounts/SetSID").unwrap()
         ));
         assert!(!is_allowed_popup_target(
             &Url::parse("https://soundcloud.com/go-plus").unwrap()
